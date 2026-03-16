@@ -21,6 +21,12 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount DECIMAL(12, 2) DEFAULT 0;
 ALTER TABLE credits ADD COLUMN IF NOT EXISTS credit_reference VARCHAR(50);
 
 -- ============================================
+-- FIX CREDIT_PAYMENTS TABLE (add missing columns)
+-- ============================================
+ALTER TABLE credit_payments ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(50);
+ALTER TABLE credit_payments ADD COLUMN IF NOT EXISTS received_by UUID REFERENCES users(id);
+
+-- ============================================
 -- FIX POS_STOCK COLUMN NAME (quantity_units vs quantity)
 -- ============================================
 -- Some code uses 'quantity' and some uses 'quantity_units', ensure both work

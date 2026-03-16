@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { toast } from "sonner"
-import { Plus, ShoppingCart, Minus, CreditCard, Edit2, Check, Lock, Clock, ChefHat, CheckCircle, Truck, X, RefreshCw } from "lucide-react"
+import { Plus, ShoppingCart, Minus, CreditCard, Edit2, Check, Lock, Clock, ChefHat, CheckCircle, Truck, X, RefreshCw, Printer } from "lucide-react"
 import { generateThermalReceipt, openPrintWindow } from "@/lib/pdf-generator"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json())
@@ -299,6 +299,18 @@ export default function PosOrdersPage() {
       })
       openPrintWindow(html)
     } catch { toast.error("Erreur impression") }
+  }
+
+  async function handlePrintOrderReceipt(orderId: string) {
+    try {
+      const res = await fetch(`/api/pos/payments?orderId=${orderId}`)
+      const payments = await res.json()
+      if (payments && payments.length > 0) {
+        handlePrintReceipt(payments[0].id)
+      } else {
+        toast.error("Aucun paiement trouve pour cette commande")
+      }
+    } catch { toast.error("Erreur lors de la recherche du paiement") }
   }
 
   async function checkAndCloseOrder(orderId: string) {
@@ -589,6 +601,13 @@ export default function PosOrdersPage() {
                   {!["cancelled", "closed", "credit", "delivered"].includes(selectedOrder.status) && (
                     <Button variant="outline" className="w-full justify-start border-amber-500/50 text-amber-400" onClick={() => startCredit({ id: selectedOrder.id, total: Number(selectedOrder.total), order_number: selectedOrder.order_number })}>
                       <Clock className="mr-2 h-4 w-4" /> Enregistrer a credit
+                    </Button>
+                  )}
+
+                  {/* Print receipt button - for paid/closed orders */}
+                  {["delivered", "closed"].includes(selectedOrder.status) && (
+                    <Button variant="outline" className="w-full justify-start border-border text-foreground" onClick={() => handlePrintOrderReceipt(selectedOrder.id)}>
+                      <Printer className="mr-2 h-4 w-4" /> Imprimer facture
                     </Button>
                   )}
 

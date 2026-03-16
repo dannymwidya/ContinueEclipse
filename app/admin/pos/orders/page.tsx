@@ -219,6 +219,20 @@ export default function OrdersPage() {
     } catch { toast.error("Erreur impression") }
   }
 
+  async function handlePrintOrderReceipt(orderId: string) {
+    try {
+      // Find payment for this order
+      const res = await fetch(`/api/pos/payments?orderId=${orderId}`)
+      const payments = await res.json()
+      if (payments && payments.length > 0) {
+        // Print the most recent payment
+        handlePrintReceipt(payments[0].id)
+      } else {
+        toast.error("Aucun paiement trouve pour cette commande")
+      }
+    } catch { toast.error("Erreur lors de la recherche du paiement") }
+  }
+
   async function checkAndCloseOrder(orderId: string) {
     const res = await fetch(`/api/pos/orders/${orderId}`)
     const order = await res.json()
@@ -547,8 +561,8 @@ export default function OrdersPage() {
                     </Button>
                   )}
 
-                  {/* Payment button */}
-                  {!["cancelled", "closed"].includes(selectedOrder.status) && (
+                  {/* Payment button - exclude credit orders */}
+                  {!["cancelled", "closed", "credit"].includes(selectedOrder.status) && (
                     <Button
                       size="lg"
                       variant="outline"
@@ -556,6 +570,18 @@ export default function OrdersPage() {
                       onClick={() => startPayment({ id: selectedOrder.id, total: Number(selectedOrder.total), order_number: selectedOrder.order_number })}
                     >
                       <CreditCard className="mr-2 h-5 w-5" /> Payer
+                    </Button>
+                  )}
+
+                  {/* Print receipt button - for paid/closed orders */}
+                  {["delivered", "closed"].includes(selectedOrder.status) && (
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      className="h-12 w-full border-border text-foreground hover:bg-secondary"
+                      onClick={() => handlePrintOrderReceipt(selectedOrder.id)}
+                    >
+                      <Printer className="mr-2 h-5 w-5" /> Imprimer facture
                     </Button>
                   )}
 

@@ -7,6 +7,8 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
     const posId = searchParams.get("posId")
+    const orderId = searchParams.get("orderId")
+    
     let sql = `SELECT p.*, o.order_number, o.total as order_total, u.full_name as created_by_name,
                       u_waiter.full_name as waiter_name
                FROM payments p
@@ -14,7 +16,25 @@ export async function GET(request: Request) {
                LEFT JOIN users u ON u.id = p.created_by
                LEFT JOIN users u_waiter ON u_waiter.id = p.waiter_id`
     const params: string[] = []
-    if (posId) { sql += " WHERE o.point_of_sale_id = $1"; params.push(posId) }
+    let paramIndex = 1
+    const conditions: string[] = []
+    
+    if (posId) { 
+      conditions.push(`o.point_of_sale_id = $${paramIndex}`)
+      params.push(posId)
+      paramIndex++
+    }
+    
+    if (orderId) {
+      conditions.push(`p.order_id = $${paramIndex}`)
+      params.push(orderId)
+      paramIndex++
+    }
+    
+    if (conditions.length > 0) {
+      sql += " WHERE " + conditions.join(" AND ")
+    }
+    
     sql += " ORDER BY p.created_at DESC LIMIT 100"
     return NextResponse.json(await query(sql, params))
   } catch (error) { console.error(error); return NextResponse.json([]) }
