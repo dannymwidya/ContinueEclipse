@@ -24,11 +24,12 @@ const statusConfig: Record<string, { label: string; color: string; bgColor: stri
   delivered: { label: "Livree", color: "text-slate-400", bgColor: "bg-slate-500/20 border-slate-500/40", icon: <UtensilsCrossed className="h-5 w-5" /> },
   cancelled: { label: "Annulee", color: "text-red-400", bgColor: "bg-red-500/20 border-red-500/40", icon: <Ban className="h-5 w-5" /> },
   closed: { label: "Cloturee", color: "text-violet-400", bgColor: "bg-violet-500/20 border-violet-500/40", icon: <Lock className="h-5 w-5" /> },
+  credit: { label: "A credit", color: "text-orange-400", bgColor: "bg-orange-500/20 border-orange-500/40", icon: <CreditCard className="h-5 w-5" /> },
 }
 
-const statusTabs = ["all", "received", "preparing", "ready", "delivered", "closed"]
+const statusTabs = ["all", "received", "preparing", "ready", "delivered", "credit", "closed"]
 const statusTabLabels: Record<string, string> = {
-  all: "Toutes", received: "Recues", preparing: "En cours", ready: "Pretes", delivered: "Livrees", closed: "Cloturees"
+  all: "Toutes", received: "Recues", preparing: "En cours", ready: "Pretes", delivered: "Livrees", credit: "A credit", closed: "Cloturees"
 }
 
 interface CartItem { menuItemId: string; itemName: string; unitPrice: number; quantity: number; optionsTotal: number }

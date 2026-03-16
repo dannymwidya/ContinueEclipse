@@ -225,7 +225,9 @@ CREATE TABLE IF NOT EXISTS orders (
   order_number VARCHAR(50) UNIQUE NOT NULL,
   point_of_sale_id UUID REFERENCES points_of_sale(id) ON DELETE CASCADE,
   table_id UUID REFERENCES restaurant_tables(id) ON DELETE SET NULL,
-  status VARCHAR(30) DEFAULT 'received' CHECK (status IN ('received', 'preparing', 'ready', 'delivered', 'cancelled')),
+  status VARCHAR(30) DEFAULT 'received' CHECK (status IN ('received', 'preparing', 'ready', 'delivered', 'cancelled', 'closed', 'credit')),
+  discount DECIMAL(12, 2) DEFAULT 0,
+  cancel_reason TEXT,
   order_type VARCHAR(20) DEFAULT 'dine_in' CHECK (order_type IN ('dine_in', 'takeaway', 'qr_order')),
   subtotal DECIMAL(12, 2) DEFAULT 0,
   tax_amount DECIMAL(12, 2) DEFAULT 0,
@@ -266,6 +268,7 @@ CREATE TABLE IF NOT EXISTS payments (
   amount_card DECIMAL(12, 2) DEFAULT 0,
   total_paid DECIMAL(12, 2) NOT NULL,
   change_amount DECIMAL(12, 2) DEFAULT 0,
+  waiter_id UUID REFERENCES users(id),
   created_by UUID REFERENCES users(id),
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

@@ -15,7 +15,7 @@ export async function GET(request: Request) {
              u.full_name as created_by_name
       FROM credits c
       JOIN orders o ON o.id = c.order_id
-      LEFT JOIN pos_locations pos ON pos.id = c.point_of_sale_id
+      LEFT JOIN points_of_sale pos ON pos.id = c.point_of_sale_id
       LEFT JOIN users u ON u.id = c.created_by
       WHERE 1=1
     `

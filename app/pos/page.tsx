@@ -43,9 +43,10 @@ const statusConfig: Record<string, { label: string; color: string; bgColor: stri
   delivered: { label: "Livree", color: "text-slate-400", bgColor: "bg-slate-500/20 border-slate-500/30", icon: <Truck className="h-4 w-4" /> },
   cancelled: { label: "Annulee", color: "text-red-400", bgColor: "bg-red-500/20 border-red-500/30", icon: <X className="h-4 w-4" /> },
   closed: { label: "Cloturee", color: "text-violet-400", bgColor: "bg-violet-500/20 border-violet-500/30", icon: <Lock className="h-4 w-4" /> },
+  credit: { label: "A credit", color: "text-orange-400", bgColor: "bg-orange-500/20 border-orange-500/30", icon: <CreditCard className="h-4 w-4" /> },
 }
 
-const statusTabs = ["all", "received", "preparing", "ready", "delivered", "closed"]
+const statusTabs = ["all", "received", "preparing", "ready", "delivered", "credit", "closed"]
 
 export default function PosOrdersPage() {
   const { data: session } = useSWR("/api/auth/session", fetcher)
@@ -88,6 +89,13 @@ export default function PosOrdersPage() {
   const [amountMobile, setAmountMobile] = useState("")
   const [amountCard, setAmountCard] = useState("")
   const [selectedWaiter, setSelectedWaiter] = useState("")
+
+  // Credit modal
+  const [creditOrder, setCreditOrder] = useState<{ id: string; total: number; order_number: string } | null>(null)
+  const [creditClientName, setCreditClientName] = useState("")
+  const [creditClientPhone, setCreditClientPhone] = useState("")
+  const [creditDueDate, setCreditDueDate] = useState("")
+  const [creditNotes, setCreditNotes] = useState("")
 
   const company = {
     name: settings?.restaurant_name || "Eclipse Lunc Bar",
@@ -221,6 +229,43 @@ export default function PosOrdersPage() {
       setAmountCash(""); setAmountMobile(""); setAmountCard("")
       mutate()
     } else { const d = await res.json(); toast.error(d.error || "Erreur") }
+  }
+
+  // Credit functions
+  function startCredit(order: { id: string; total: number; order_number: string }) {
+    setCreditOrder(order)
+    setCreditClientName("")
+    setCreditClientPhone("")
+    setCreditDueDate("")
+    setCreditNotes("")
+  }
+
+  async function handleCredit() {
+    if (!creditOrder) return
+    if (!creditClientName.trim()) {
+      toast.error("Le nom du client est obligatoire")
+      return
+    }
+    const res = await fetch("/api/pos/credits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        orderId: creditOrder.id,
+        clientName: creditClientName,
+        clientPhone: creditClientPhone || null,
+        dueDate: creditDueDate || null,
+        notes: creditNotes || null,
+      }),
+    })
+    if (res.ok) {
+      const credit = await res.json()
+      toast.success(`Credit ${credit.credit_reference || "enregistre"} cree avec succes`)
+      setCreditOrder(null)
+      mutate()
+    } else { 
+      const d = await res.json()
+      toast.error(d.error || "Erreur lors de l'enregistrement du credit") 
+    }
   }
 
   async function handlePrintReceipt(paymentId: string) {
@@ -519,9 +564,16 @@ export default function PosOrdersPage() {
                   )}
 
                   {/* Payment button */}
-                  {!["cancelled", "closed"].includes(selectedOrder.status) && (
+                  {!["cancelled", "closed", "credit"].includes(selectedOrder.status) && (
                     <Button variant="outline" className="w-full justify-start border-primary/50 text-primary" onClick={() => startPayment({ id: selectedOrder.id, total: Number(selectedOrder.total), order_number: selectedOrder.order_number })}>
                       <CreditCard className="mr-2 h-4 w-4" /> Payer
+                    </Button>
+                  )}
+
+                  {/* Credit button */}
+                  {!["cancelled", "closed", "credit", "delivered"].includes(selectedOrder.status) && (
+                    <Button variant="outline" className="w-full justify-start border-amber-500/50 text-amber-400" onClick={() => startCredit({ id: selectedOrder.id, total: Number(selectedOrder.total), order_number: selectedOrder.order_number })}>
+                      <Clock className="mr-2 h-4 w-4" /> Enregistrer a credit
                     </Button>
                   )}
 
@@ -658,6 +710,63 @@ export default function PosOrdersPage() {
               <Button variant="outline" onClick={() => setPayingOrder(null)} className="flex-1 border-border text-foreground">Annuler</Button>
               <Button onClick={handlePayment} className="flex-1 bg-primary text-primary-foreground">
                 <CreditCard className="mr-2 h-4 w-4" /> Confirmer le paiement
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Credit Modal */}
+      <Dialog open={!!creditOrder} onOpenChange={(open) => { if (!open) setCreditOrder(null) }}>
+        <DialogContent className="border-border bg-card text-card-foreground">
+          <DialogHeader><DialogTitle className="text-card-foreground">Enregistrer a credit - {creditOrder?.order_number}</DialogTitle></DialogHeader>
+          <div className="flex flex-col gap-4">
+            <p className="text-lg font-bold text-primary">Montant: {creditOrder?.total.toLocaleString()} CDF</p>
+
+            <div className="flex flex-col gap-2">
+              <Label className="text-card-foreground">Nom du client *</Label>
+              <Input 
+                value={creditClientName} 
+                onChange={(e) => setCreditClientName(e.target.value)} 
+                placeholder="Nom complet du client"
+                className="border-border bg-secondary text-foreground" 
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label className="text-card-foreground">Telephone</Label>
+              <Input 
+                value={creditClientPhone} 
+                onChange={(e) => setCreditClientPhone(e.target.value)} 
+                placeholder="Numero de telephone (optionnel)"
+                className="border-border bg-secondary text-foreground" 
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label className="text-card-foreground">Date limite de paiement</Label>
+              <Input 
+                type="date"
+                value={creditDueDate} 
+                onChange={(e) => setCreditDueDate(e.target.value)} 
+                className="border-border bg-secondary text-foreground" 
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label className="text-card-foreground">Notes</Label>
+              <Input 
+                value={creditNotes} 
+                onChange={(e) => setCreditNotes(e.target.value)} 
+                placeholder="Notes supplementaires (optionnel)"
+                className="border-border bg-secondary text-foreground" 
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setCreditOrder(null)} className="flex-1 border-border text-foreground">Annuler</Button>
+              <Button onClick={handleCredit} className="flex-1 bg-amber-600 hover:bg-amber-700 text-white">
+                <Clock className="mr-2 h-4 w-4" /> Confirmer le credit
               </Button>
             </div>
           </div>
