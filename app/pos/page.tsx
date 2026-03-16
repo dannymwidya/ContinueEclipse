@@ -160,7 +160,8 @@ export default function PosOrdersPage() {
   // Edit functions
   function startEditingOrder(order: OrderType) {
     const items: CartItem[] = (order.items || []).map(item => ({
-      menuItemId: item.menu_item_id,
+      // Use menu_item_id if available, otherwise generate a unique key based on item name
+      menuItemId: item.menu_item_id || `existing_${item.id}`,
       itemName: item.item_name,
       unitPrice: Number(item.unit_price),
       quantity: item.quantity,
@@ -172,14 +173,28 @@ export default function PosOrdersPage() {
 
   function addToEditCart(item: { id: string; name: string; price: number }) {
     setEditCart((prev) => {
-      const existing = prev.find((c) => c.menuItemId === item.id)
-      if (existing) return prev.map((c) => c.menuItemId === item.id ? { ...c, quantity: c.quantity + 1 } : c)
+      // Check if item already exists by menuItemId OR by item name (for items without menu_item_id)
+      const existing = prev.find((c) => c.menuItemId === item.id || (c.itemName === item.name && c.unitPrice === Number(item.price)))
+      if (existing) {
+        return prev.map((c) => {
+          if (c.menuItemId === item.id || (c.itemName === item.name && c.unitPrice === Number(item.price))) {
+            return { ...c, menuItemId: item.id, quantity: c.quantity + 1 }
+          }
+          return c
+        })
+      }
       return [...prev, { menuItemId: item.id, itemName: item.name, unitPrice: Number(item.price), quantity: 1, optionsTotal: 0 }]
     })
   }
 
-  function updateEditQty(menuItemId: string, delta: number) {
-    setEditCart((prev) => prev.map((c) => c.menuItemId === menuItemId ? { ...c, quantity: Math.max(0, c.quantity + delta) } : c).filter((c) => c.quantity > 0))
+  function updateEditQty(itemKey: string, delta: number) {
+    setEditCart((prev) => prev.map((c) => {
+      // Match by menuItemId or by the generated key
+      if (c.menuItemId === itemKey || `existing_${c.menuItemId}` === itemKey) {
+        return { ...c, quantity: Math.max(0, c.quantity + delta) }
+      }
+      return c
+    }).filter((c) => c.quantity > 0))
   }
 
   const editCartTotal = editCart.reduce((sum, c) => sum + c.quantity * c.unitPrice, 0)
@@ -676,16 +691,67 @@ export default function PosOrdersPage() {
 
             <div className="flex flex-col gap-2">
               <Label className="text-card-foreground">Mode de paiement</Label>
-              <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+              <Select value={paymentMethod} onValueChange={(val) => {
+                setPaymentMethod(val)
+                if (val === "credit") {
+                  setCreditClientName("")
+                  setCreditClientPhone("")
+                  setCreditDueDate("")
+                  setCreditNotes("")
+                }
+              }}>
                 <SelectTrigger className="border-border bg-secondary text-foreground"><SelectValue /></SelectTrigger>
                 <SelectContent className="border-border bg-card text-card-foreground">
                   <SelectItem value="cash">Especes</SelectItem>
                   <SelectItem value="mobile_money">Mobile Money</SelectItem>
                   <SelectItem value="card">Carte</SelectItem>
                   <SelectItem value="mixed">Mixte</SelectItem>
+                  <SelectItem value="credit">A credit</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+
+            {paymentMethod === "credit" && (
+              <div className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+                <p className="text-sm font-medium text-amber-400">Informations du credit</p>
+                <div className="flex flex-col gap-2">
+                  <Label className="text-card-foreground">Nom du client *</Label>
+                  <Input 
+                    value={creditClientName} 
+                    onChange={(e) => setCreditClientName(e.target.value)} 
+                    placeholder="Nom complet du client"
+                    className="border-border bg-secondary text-foreground" 
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label className="text-card-foreground">Telephone</Label>
+                  <Input 
+                    value={creditClientPhone} 
+                    onChange={(e) => setCreditClientPhone(e.target.value)} 
+                    placeholder="Optionnel"
+                    className="border-border bg-secondary text-foreground" 
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label className="text-card-foreground">Date limite</Label>
+                  <Input 
+                    type="date"
+                    value={creditDueDate} 
+                    onChange={(e) => setCreditDueDate(e.target.value)} 
+                    className="border-border bg-secondary text-foreground" 
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label className="text-card-foreground">Notes</Label>
+                  <Input 
+                    value={creditNotes} 
+                    onChange={(e) => setCreditNotes(e.target.value)} 
+                    placeholder="Optionnel"
+                    className="border-border bg-secondary text-foreground" 
+                  />
+                </div>
+              </div>
+            )}
 
             {(paymentMethod === "cash" || paymentMethod === "mixed") && (
               <div className="flex flex-col gap-2">
@@ -708,9 +774,43 @@ export default function PosOrdersPage() {
 
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setPayingOrder(null)} className="flex-1 border-border text-foreground">Annuler</Button>
-              <Button onClick={handlePayment} className="flex-1 bg-primary text-primary-foreground">
-                <CreditCard className="mr-2 h-4 w-4" /> Confirmer le paiement
-              </Button>
+              {paymentMethod === "credit" ? (
+                <Button onClick={async () => {
+                  if (!payingOrder) return
+                  if (!creditClientName.trim()) {
+                    toast.error("Le nom du client est obligatoire pour un credit")
+                    return
+                  }
+                  const res = await fetch("/api/pos/credits", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      orderId: payingOrder.id,
+                      clientName: creditClientName,
+                      clientPhone: creditClientPhone || null,
+                      dueDate: creditDueDate || null,
+                      notes: creditNotes || null,
+                    }),
+                  })
+                  if (res.ok) {
+                    const credit = await res.json()
+                    toast.success(`Credit ${credit.credit_reference || ""} enregistre avec succes`)
+                    setPayingOrder(null)
+                    setAmountCash(""); setAmountMobile(""); setAmountCard("")
+                    setCreditClientName(""); setCreditClientPhone(""); setCreditDueDate(""); setCreditNotes("")
+                    mutate()
+                  } else { 
+                    const d = await res.json()
+                    toast.error(d.error || "Erreur lors de l'enregistrement du credit") 
+                  }
+                }} className="flex-1 bg-amber-600 hover:bg-amber-700 text-white">
+                  <Clock className="mr-2 h-4 w-4" /> Enregistrer le credit
+                </Button>
+              ) : (
+                <Button onClick={handlePayment} className="flex-1 bg-primary text-primary-foreground">
+                  <CreditCard className="mr-2 h-4 w-4" /> Confirmer le paiement
+                </Button>
+              )}
             </div>
           </div>
         </DialogContent>

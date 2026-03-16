@@ -71,10 +71,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     // Handle items update (add/remove items)
     if (items !== undefined) {
-      // Verify order is not closed/cancelled/delivered
+      // Verify order is not closed/cancelled/delivered/credit
       const orderCheck = await query("SELECT status FROM orders WHERE id = $1", [id])
-      if (orderCheck[0] && ["closed", "cancelled", "delivered"].includes(orderCheck[0].status)) {
-        return NextResponse.json({ error: "Impossible de modifier une commande terminee" }, { status: 400 })
+      if (orderCheck[0] && ["closed", "cancelled", "delivered", "credit"].includes(orderCheck[0].status)) {
+        return NextResponse.json({ error: "Impossible de modifier une commande terminee ou a credit" }, { status: 400 })
       }
 
       // Delete existing items and recreate
@@ -84,10 +84,17 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       for (const item of items) {
         const itemTotal = item.quantity * item.unitPrice + (item.optionsTotal || 0)
         subtotal += itemTotal
+        
+        // Clean up menuItemId - if it starts with "existing_" it's a generated key, not a real menu item id
+        let menuItemId = item.menuItemId || null
+        if (menuItemId && (menuItemId.startsWith("existing_") || !menuItemId.match(/^[0-9a-f-]{36}$/i))) {
+          menuItemId = null
+        }
+        
         await query(
           `INSERT INTO order_items (order_id, menu_item_id, item_name, quantity, unit_price, options_json, options_total, total)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [id, item.menuItemId || null, item.itemName, item.quantity, item.unitPrice,
+          [id, menuItemId, item.itemName, item.quantity, item.unitPrice,
            JSON.stringify(item.options || []), item.optionsTotal || 0, itemTotal]
         )
       }

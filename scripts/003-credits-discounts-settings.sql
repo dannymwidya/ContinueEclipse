@@ -23,6 +23,7 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
 CREATE TABLE IF NOT EXISTS credits (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   order_id UUID REFERENCES orders(id) ON DELETE CASCADE,
+  credit_reference VARCHAR(50),
   client_name VARCHAR(255) NOT NULL,
   client_phone VARCHAR(50),
   total_amount DECIMAL(12, 2) NOT NULL,
